@@ -1,0 +1,83 @@
+<Window x:Class="TextLift.Windows.ResultWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Grabbed Text — TextLift"
+        Width="640" Height="440"
+        MinWidth="360" MinHeight="240"
+        Background="{StaticResource BgBrush}"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True">
+    <DockPanel>
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top"
+                BorderBrush="{StaticResource SeparatorBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,8"
+                Background="#FAFAFA">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="CopyButton"
+                        Content="Copy"
+                        Style="{StaticResource AccentButton}"
+                        Padding="14,5"
+                        Click="CopyButton_Click"/>
+                <Button x:Name="SaveButton"
+                        Content="Save…"
+                        Margin="6,0,0,0"
+                        Padding="12,5"
+                        Click="SaveButton_Click"/>
+                <Button x:Name="ClearButton"
+                        Content="Clear"
+                        Margin="6,0,0,0"
+                        Padding="12,5"
+                        Click="ClearButton_Click"/>
+                <Button x:Name="GrabAgainButton"
+                        Content="Grab Again"
+                        Margin="6,0,0,0"
+                        Padding="12,5"
+                        Click="GrabAgainButton_Click"/>
+
+                <CheckBox x:Name="WrapCheck"
+                          Content="Word wrap"
+                          IsChecked="True"
+                          Margin="16,0,0,0"
+                          VerticalAlignment="Center"
+                          Checked="WrapCheck_Changed"
+                          Unchecked="WrapCheck_Changed"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{StaticResource SeparatorBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,5"
+                Background="#FAFAFA">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="StatusText"
+                           Text="Ready"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12"/>
+                <TextBlock Text="  ·  "
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12"/>
+                <TextBlock x:Name="CountText"
+                           Text="0 chars · 0 lines"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Editor -->
+        <TextBox x:Name="Editor"
+                 FontFamily="Consolas"
+                 FontSize="14"
+                 AcceptsReturn="True"
+                 AcceptsTab="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 BorderThickness="0"
+                 Padding="12,10"
+                 TextChanged="Editor_TextChanged"/>
+    </DockPanel>
+</Window>
