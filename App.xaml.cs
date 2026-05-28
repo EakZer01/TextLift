@@ -47,9 +47,8 @@ namespace TextLift
             // the registry honest if the exe was moved.
             StartupService.SetEnabled(Settings.StartWithWindows);
 
-            // Open settings window on first launch (no saved settings file yet).
-            if (!File.Exists(SettingsFilePathHint()))
-                ShowSettings();
+            // Always open the main UI on launch; the user hides it to the tray explicitly.
+            ShowSettings();
         }
 
         /// <summary>
@@ -67,14 +66,6 @@ namespace TextLift
                     Directory.Move(oldDir, newDir);
             }
             catch { /* best-effort — never block startup over a migration hiccup */ }
-        }
-
-        private static string SettingsFilePathHint()
-        {
-            var folder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TextLift");
-            return Path.Combine(folder, "settings.json");
         }
 
         private void InitTray()
@@ -120,6 +111,23 @@ namespace TextLift
             return SystemIcons.Application;
         }
 
+        private bool _trayTipShown;
+
+        /// <summary>
+        /// Show a one-time balloon tip letting the user know the app is still alive in
+        /// the tray after they hide/minimize the window. Shown once per session only.
+        /// </summary>
+        public void NotifyHiddenToTray()
+        {
+            if (_tray == null || _trayTipShown) return;
+            _trayTipShown = true;
+            _tray.ShowBalloonTip(
+                2500,
+                "TextLift is still running",
+                "The app is in the system tray. Double-click the tray icon to reopen, or use your hotkey to grab text.",
+                ToolTipIcon.Info);
+        }
+
         public void ShowSettings()
         {
             if (_settingsWindow == null)
@@ -128,7 +136,13 @@ namespace TextLift
                 _settingsWindow.Closed += (s, e) => _settingsWindow = null;
             }
             _settingsWindow.Show();
+            // Restore from a minimized (hidden-to-tray) state and bring to the foreground.
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+                _settingsWindow.WindowState = WindowState.Normal;
             _settingsWindow.Activate();
+            _settingsWindow.Topmost = true;
+            _settingsWindow.Topmost = false;
+            _settingsWindow.Focus();
         }
 
         public void StartGrab()

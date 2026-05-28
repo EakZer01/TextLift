@@ -271,12 +271,26 @@ namespace TextLift.Windows
             }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
+        private void Window_StateChanged(object sender, EventArgs e)
+        {
+            // Minimize-to-tray: when the user clicks the titlebar minimize button,
+            // hide the window instead of leaving a taskbar button. We deliberately do
+            // NOT reset WindowState here (resetting while hidden leaves the window in a
+            // broken state) — ShowSettings restores it to Normal when bringing it back.
+            if (WindowState == WindowState.Minimized && App.Settings != null && App.Settings.RunInTray)
+            {
+                Hide();
+                ((App)Application.Current).NotifyHiddenToTray();
+            }
+        }
+
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             if (App.Settings != null && App.Settings.RunInTray)
             {
                 e.Cancel = true;
                 Hide();
+                ((App)Application.Current).NotifyHiddenToTray();
             }
             else
             {
