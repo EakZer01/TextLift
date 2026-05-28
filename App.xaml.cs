@@ -1,10 +1,12 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Media;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Media.Animation;
 using TextLift.Core;
 using TextLift.Models;
 using TextLift.Windows;
@@ -26,7 +28,11 @@ namespace TextLift
         {
             MigrateLegacyAppDataFolder();
 
+            Logger.Info("TextLift starting up");
             Settings = SettingsService.Load();
+
+            // Paint the UI in the chosen theme before any window is shown.
+            ThemeManager.Apply(Settings.Theme);
 
             // Migrate any legacy BCP-47 language tag (from the Windows.Media.Ocr era)
             // to a Tesseract ISO code before anything else reads Settings.Language.
@@ -176,7 +182,7 @@ namespace TextLift
             {
                 Bitmap bmp;
                 try { bmp = ScreenCaptureService.Capture(rect); }
-                catch { bmp = null; }
+                catch (Exception ex) { Logger.Error("Screen capture failed for region " + rect, ex); bmp = null; }
 
                 if (bmp == null) return;
 
@@ -206,6 +212,13 @@ namespace TextLift
 
                 ClipboardService.SetText(text);
 
+                // Confirmation feedback: a green flash over the grabbed region + a soft chime.
+                ShowCaptureFlash(rect);
+                if (Settings.PlaySound)
+                {
+                    try { SystemSounds.Asterisk.Play(); } catch { /* sound is best-effort */ }
+                }
+
                 if (Settings.ShowResultWindow)
                     ResultWindow.ShowText(text, Settings.Language);
 
@@ -214,6 +227,7 @@ namespace TextLift
             }
             catch (Exception ex)
             {
+                Logger.Error("OCR pipeline failed for region " + rect, ex);
                 if (Settings.ShowToast)
                     ToastWindow.ShowToast("OCR failed: " + ex.Message, success: false);
             }
@@ -221,6 +235,58 @@ namespace TextLift
             {
                 _busy = false;
                 UpdateTrayStatus(null);
+            }
+        }
+
+        /// <summary>
+        /// Briefly flash a green-tinted overlay over the just-captured region as visual
+        /// confirmation. Borderless, click-through, fades out and self-closes. Input rect
+        /// is device pixels; we convert to DIPs via the flash window's own DPI.
+        /// </summary>
+        private void ShowCaptureFlash(System.Drawing.Rectangle rectPx)
+        {
+            if (rectPx.Width <= 0 || rectPx.Height <= 0) return;
+            try
+            {
+                var accent = System.Windows.Media.Color.FromRgb(0x22, 0xC5, 0x5E);
+                var flash = new Window
+                {
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    ShowInTaskbar = false,
+                    ResizeMode = ResizeMode.NoResize,
+                    Topmost = true,
+                    ShowActivated = false,
+                    IsHitTestVisible = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Content = new System.Windows.Controls.Border
+                    {
+                        Background = new System.Windows.Media.SolidColorBrush(
+                            System.Windows.Media.Color.FromArgb(0x33, accent.R, accent.G, accent.B)),
+                        BorderBrush = new System.Windows.Media.SolidColorBrush(accent),
+                        BorderThickness = new Thickness(2)
+                    }
+                };
+
+                flash.Opacity = 0;
+                flash.Show();
+
+                var src = PresentationSource.FromVisual(flash);
+                var sx = src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+                var sy = src?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+                flash.Left = rectPx.X / sx;
+                flash.Top = rectPx.Y / sy;
+                flash.Width = rectPx.Width / sx;
+                flash.Height = rectPx.Height / sy;
+
+                var fade = new DoubleAnimation(0.9, 0, TimeSpan.FromMilliseconds(300));
+                fade.Completed += (_, __) => { try { flash.Close(); } catch { } };
+                flash.BeginAnimation(UIElement.OpacityProperty, fade);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Capture flash failed", ex);
             }
         }
 
@@ -245,6 +311,7 @@ namespace TextLift
             SettingsService.Save(settings);
             _hotkey.Register(settings.HotkeyModifiers, settings.HotkeyKey);
             StartupService.SetEnabled(settings.StartWithWindows);
+            ThemeManager.Apply(settings.Theme);
         }
 
         private void Application_Exit(object sender, ExitEventArgs e)

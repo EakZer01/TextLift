@@ -2,67 +2,97 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Grabbed Text — TextLift"
-        Width="640" Height="440"
-        MinWidth="360" MinHeight="240"
-        Background="{StaticResource BgBrush}"
+        Width="680" Height="460"
+        MinWidth="420" MinHeight="260"
+        Background="{DynamicResource BgBrush}"
         WindowStartupLocation="CenterScreen"
-        ShowInTaskbar="True">
+        ShowInTaskbar="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <DockPanel>
-        <!-- Toolbar -->
+        <!-- Toolbar (wraps so buttons never clip on narrow widths) -->
         <Border DockPanel.Dock="Top"
-                BorderBrush="{StaticResource SeparatorBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="10,8"
-                Background="#FAFAFA">
-            <StackPanel Orientation="Horizontal">
+                Background="{DynamicResource PanelBrush}">
+            <WrapPanel Orientation="Horizontal">
                 <Button x:Name="CopyButton"
                         Content="Copy"
                         Style="{StaticResource AccentButton}"
                         Padding="14,5"
+                        Margin="0,2,6,2"
                         Click="CopyButton_Click"/>
-                <Button x:Name="SaveButton"
-                        Content="Save…"
-                        Margin="6,0,0,0"
-                        Padding="12,5"
-                        Click="SaveButton_Click"/>
-                <Button x:Name="ClearButton"
-                        Content="Clear"
-                        Margin="6,0,0,0"
-                        Padding="12,5"
-                        Click="ClearButton_Click"/>
-                <Button x:Name="GrabAgainButton"
-                        Content="Grab Again"
-                        Margin="6,0,0,0"
-                        Padding="12,5"
-                        Click="GrabAgainButton_Click"/>
+                <Button x:Name="SaveButton" Content="Save…" Margin="0,2,6,2" Padding="12,5" Click="SaveButton_Click"/>
+                <Button x:Name="ClearButton" Content="Clear" Margin="0,2,6,2" Padding="12,5" Click="ClearButton_Click"/>
+                <Button x:Name="GrabAgainButton" Content="Grab Again" Margin="0,2,6,2" Padding="12,5" Click="GrabAgainButton_Click"/>
+
+                <Border Width="1" Margin="4,2,8,2" Background="{DynamicResource SeparatorBrush}"/>
+
+                <!-- Post-processing transforms (Ctrl+Z reverts) -->
+                <Button x:Name="JoinLinesButton" Content="Join lines" Margin="0,2,6,2" Padding="10,5"
+                        ToolTip="Merge wrapped lines into paragraphs (de-hyphenates split words)"
+                        Click="JoinLinesButton_Click"/>
+                <Button x:Name="TrimButton" Content="Trim" Margin="0,2,6,2" Padding="10,5"
+                        ToolTip="Trim whitespace on every line and collapse repeated spaces"
+                        Click="TrimButton_Click"/>
+                <Button x:Name="RemoveBlankButton" Content="Remove blanks" Margin="0,2,6,2" Padding="10,5"
+                        ToolTip="Delete empty lines"
+                        Click="RemoveBlankButton_Click"/>
+
+                <Border Width="1" Margin="4,2,8,2" Background="{DynamicResource SeparatorBrush}"/>
+
+                <Button x:Name="TranslateButton" Content="Translate" Margin="0,2,6,2" Padding="10,5"
+                        ToolTip="Open Google Translate (auto-detect) in your browser"
+                        Click="TranslateButton_Click"/>
+                <Button x:Name="FindButton" Content="Find" Margin="0,2,6,2" Padding="10,5"
+                        ToolTip="Find in text (Ctrl+F)"
+                        Click="FindButton_Click"/>
 
                 <CheckBox x:Name="WrapCheck"
                           Content="Word wrap"
                           IsChecked="True"
-                          Margin="16,0,0,0"
+                          Margin="10,0,0,0"
                           VerticalAlignment="Center"
                           Checked="WrapCheck_Changed"
                           Unchecked="WrapCheck_Changed"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Find bar (hidden until Ctrl+F / Find) -->
+        <Border x:Name="FindBar"
+                DockPanel.Dock="Top"
+                Visibility="Collapsed"
+                BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,6"
+                Background="{DynamicResource PanelBrush}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Find:" VerticalAlignment="Center" Margin="0,0,6,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox x:Name="FindText" Width="220" VerticalContentAlignment="Center"
+                         KeyDown="FindText_KeyDown" TextChanged="FindText_TextChanged"/>
+                <Button Content="Next" Margin="6,0,0,0" Padding="10,4" Click="FindNext_Click"/>
+                <Button Content="Close" Margin="6,0,0,0" Padding="10,4" Click="FindClose_Click"/>
+                <TextBlock x:Name="FindStatus" VerticalAlignment="Center" Margin="10,0,0,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
             </StackPanel>
         </Border>
 
         <!-- Status bar -->
         <Border DockPanel.Dock="Bottom"
-                BorderBrush="{StaticResource SeparatorBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="12,5"
-                Background="#FAFAFA">
+                Background="{DynamicResource PanelBrush}">
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="StatusText"
                            Text="Ready"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            FontSize="12"/>
-                <TextBlock Text="  ·  "
-                           Foreground="{StaticResource TextSecondaryBrush}"
-                           FontSize="12"/>
+                <TextBlock Text="  ·  " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
                 <TextBlock x:Name="CountText"
-                           Text="0 chars · 0 lines"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="0 chars · 0 words · 0 lines"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            FontSize="12"/>
             </StackPanel>
         </Border>
@@ -71,6 +101,9 @@
         <TextBox x:Name="Editor"
                  FontFamily="Consolas"
                  FontSize="14"
+                 Background="{DynamicResource BgBrush}"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 CaretBrush="{DynamicResource TextPrimaryBrush}"
                  AcceptsReturn="True"
                  AcceptsTab="True"
                  TextWrapping="Wrap"

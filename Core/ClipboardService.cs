@@ -28,8 +28,9 @@ namespace TextLift.Core
                         ok = true;
                         return;
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        if (attempt == 4) Logger.Error("Clipboard SetText failed after retries", ex);
                         Thread.Sleep(40);
                     }
                 }

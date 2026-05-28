@@ -8,19 +8,29 @@
         <!-- Global styles — flat / minimal -->
         <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
 
+        <!--
+          Theme brushes. ThemeManager mutates each brush's Color at runtime to switch
+          light/dark. Controls MUST reference these via DynamicResource (not StaticResource)
+          so the change repaints live — StaticResource resolves once at load and brushes
+          captured into sealed Style/Template setters get frozen, defeating the mutation.
+        -->
         <SolidColorBrush x:Key="BgBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#FAFAFA"/>
         <SolidColorBrush x:Key="SeparatorBrush" Color="#F0F0F0"/>
         <SolidColorBrush x:Key="AccentBrush" Color="#1E90FF"/>
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1A"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B6B6B"/>
+        <SolidColorBrush x:Key="ControlBorderBrush" Color="#D0D0D0"/>
+        <SolidColorBrush x:Key="ButtonBgBrush" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="ButtonHoverBrush" Color="#F5F5F5"/>
+        <SolidColorBrush x:Key="ButtonPressedBrush" Color="#E8E8E8"/>
 
         <Style TargetType="{x:Type Button}">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#D0D0D0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -39,10 +49,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ButtonHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E8E8E8"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonPressedBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -51,9 +61,9 @@
         </Style>
 
         <Style x:Key="AccentButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
@@ -83,14 +93,17 @@
         <Style TargetType="{x:Type TextBlock}">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
 
         <Style TargetType="{x:Type TextBox}">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="BorderBrush" Value="#D0D0D0"/>
+            <Setter Property="Background" Value="{DynamicResource BgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
 
@@ -98,12 +111,13 @@
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
 
         <Style TargetType="{x:Type CheckBox}">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
     </Application.Resources>

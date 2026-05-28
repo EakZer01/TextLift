@@ -74,8 +74,10 @@ namespace TextLift.Windows
 
             StartupCheck.IsChecked = settings.StartWithWindows;
             ToastCheck.IsChecked = settings.ShowToast;
+            SoundCheck.IsChecked = settings.PlaySound;
             ResultWindowCheck.IsChecked = settings.ShowResultWindow;
             TrayCheck.IsChecked = settings.RunInTray;
+            SelectThemeItem(settings.Theme);
 
             _loading = false;
             SetStatus($"Ready · active OCR language: {settings.Language}", ready: true);
@@ -103,7 +105,7 @@ namespace TextLift.Windows
             else
             {
                 LanguageHint.Text = selected.Count > 1
-                    ? "Multi-language OCR active. Click Re-download to refresh files."
+                    ? "Multi-language OCR active. Tip: for best accuracy, pick only the language(s) you're grabbing — extra languages can add misreads."
                     : "Ready. Click Re-download to refresh the .traineddata file.";
                 InstallLangButton.Content = "Re-download";
                 InstallLangButton.Visibility = Visibility.Visible;
@@ -257,9 +259,49 @@ namespace TextLift.Windows
             var settings = App.Settings;
             settings.StartWithWindows = StartupCheck.IsChecked == true;
             settings.ShowToast = ToastCheck.IsChecked == true;
+            settings.PlaySound = SoundCheck.IsChecked == true;
             settings.ShowResultWindow = ResultWindowCheck.IsChecked == true;
             settings.RunInTray = TrayCheck.IsChecked == true;
             ((App)Application.Current).ApplySettings(settings);
+        }
+
+        private void SelectThemeItem(string theme)
+        {
+            foreach (ComboBoxItem item in ThemeBox.Items)
+            {
+                if (string.Equals((string)item.Tag, theme, StringComparison.OrdinalIgnoreCase))
+                {
+                    ThemeBox.SelectedItem = item;
+                    return;
+                }
+            }
+            ThemeBox.SelectedIndex = 0; // default: Follow Windows
+        }
+
+        private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            var tag = (ThemeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "System";
+            var settings = App.Settings;
+            settings.Theme = tag;
+            ((App)Application.Current).ApplySettings(settings); // re-applies theme live
+        }
+
+        private void OpenLogsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Logger.LogDirectory)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to open logs folder", ex);
+                MessageBox.Show(this, "Couldn't open the logs folder:\n" + ex.Message,
+                    "TextLift", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void GrabNowButton_Click(object sender, RoutedEventArgs e)

@@ -2,18 +2,18 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TextLift"
-        Width="340" Height="600"
+        Width="340" Height="660"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}"
+        Background="{DynamicResource BgBrush}"
         StateChanged="Window_StateChanged"
         Closing="Window_Closing">
     <DockPanel>
         <!-- Status bar -->
-        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="12,6" Background="#FAFAFA">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="12,6" Background="{DynamicResource PanelBrush}">
             <StackPanel Orientation="Horizontal">
                 <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#22C55E" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock x:Name="StatusText" Text="Ready — waiting for hotkey" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
+                <TextBlock x:Name="StatusText" Text="Ready — waiting for hotkey" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
             </StackPanel>
         </Border>
 
@@ -24,13 +24,15 @@
                 <TextBlock Text="OCR Languages" FontWeight="SemiBold" Margin="0,0,0,2"/>
                 <TextBlock Text="Tick one or more — Tesseract will recognize all checked languages."
                            FontSize="11"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            Margin="0,0,0,6"/>
                 <ListBox x:Name="LanguageBox"
                          Height="160"
                          SelectionMode="Multiple"
                          SelectionChanged="LanguageBox_SelectionChanged"
-                         BorderBrush="#D0D0D0"
+                         Background="{DynamicResource BgBrush}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         BorderBrush="{DynamicResource ControlBorderBrush}"
                          BorderThickness="1"
                          HorizontalContentAlignment="Stretch"
                          ScrollViewer.VerticalScrollBarVisibility="Auto">
@@ -58,7 +60,7 @@
                                Grid.Column="0"
                                Text=""
                                FontSize="11"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center"/>
                     <Button x:Name="InstallLangButton"
@@ -71,7 +73,7 @@
                             Click="InstallLangButton_Click"/>
                 </Grid>
 
-                <Border Background="{StaticResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
+                <Border Background="{DynamicResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
 
                 <!-- Hotkey -->
                 <TextBlock Text="Hotkey" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -96,10 +98,10 @@
                 <TextBlock x:Name="HotkeyHint"
                            Text=""
                            FontSize="11"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            Margin="0,4,0,0"/>
 
-                <Border Background="{StaticResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
+                <Border Background="{DynamicResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
 
                 <!-- Options -->
                 <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -111,6 +113,10 @@
                           Content="Show toast notification after copy"
                           Margin="0,0,0,8"
                           Checked="Option_Changed" Unchecked="Option_Changed"/>
+                <CheckBox x:Name="SoundCheck"
+                          Content="Play sound when a grab succeeds"
+                          Margin="0,0,0,8"
+                          Checked="Option_Changed" Unchecked="Option_Changed"/>
                 <CheckBox x:Name="ResultWindowCheck"
                           Content="Open result window after grab"
                           Margin="0,0,0,8"
@@ -120,7 +126,26 @@
                           Margin="0,0,0,4"
                           Checked="Option_Changed" Unchecked="Option_Changed"/>
 
-                <Border Background="{StaticResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
+                <Border Background="{DynamicResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
+
+                <!-- Appearance -->
+                <TextBlock Text="Appearance" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Theme" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="ThemeBox"
+                              Grid.Column="1"
+                              SelectionChanged="ThemeBox_SelectionChanged">
+                        <ComboBoxItem Content="Follow Windows" Tag="System"/>
+                        <ComboBoxItem Content="Light" Tag="Light"/>
+                        <ComboBoxItem Content="Dark" Tag="Dark"/>
+                    </ComboBox>
+                </Grid>
+
+                <Border Background="{DynamicResource SeparatorBrush}" Height="1" Margin="0,16,0,16"/>
 
                 <!-- Action -->
                 <Button x:Name="GrabNowButton"
@@ -128,6 +153,12 @@
                         Style="{StaticResource AccentButton}"
                         Height="34"
                         Click="GrabNowButton_Click"/>
+
+                <Button x:Name="OpenLogsButton"
+                        Content="Open logs folder"
+                        Margin="0,8,0,0"
+                        Padding="10,5"
+                        Click="OpenLogsButton_Click"/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

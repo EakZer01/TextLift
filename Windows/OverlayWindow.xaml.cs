@@ -101,7 +101,12 @@ namespace TextLift.Windows
 
             if (w < 3 || h < 3)
             {
-                Cancelled?.Invoke(this, EventArgs.Empty);
+                // Too small to be a real selection — most likely a stray click or a
+                // mis-drag. Don't tear down the overlay; reset and let the user drag
+                // again immediately. Esc is the only thing that cancels.
+                SelectionRect.Visibility = Visibility.Collapsed;
+                HintText.Text = "Selection too small — drag a larger area  ·  Esc to cancel";
+                HintText.Visibility = Visibility.Visible;
                 return;
             }
 

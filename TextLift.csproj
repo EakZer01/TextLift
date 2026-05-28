@@ -123,6 +123,9 @@
     </Compile>
     <Compile Include="Core\ClipboardService.cs" />
     <Compile Include="Core\HotkeyManager.cs" />
+    <Compile Include="Core\Logger.cs" />
+    <Compile Include="Core\TextProcessing.cs" />
+    <Compile Include="Core\ThemeManager.cs" />
     <Compile Include="Core\TessdataManager.cs" />
     <Compile Include="Core\OcrService.cs" />
     <Compile Include="Core\ScreenCaptureService.cs" />

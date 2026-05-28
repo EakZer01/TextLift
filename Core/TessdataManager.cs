@@ -226,6 +226,7 @@ namespace TextLift.Core
             }
             catch (Exception ex)
             {
+                Logger.Error($"Download of '{langCode}' failed", ex);
                 TryDelete(tempPath);
                 result.Error = ex.Message;
                 return result;

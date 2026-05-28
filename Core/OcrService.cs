@@ -16,20 +16,26 @@ namespace TextLift.Core
     /// OCR via Tesseract with an image preprocessing pipeline tuned for screen grabs.
     ///
     /// Pipeline per grab:
-    ///   1. Upscale to ≥ 2400 px on the longest side with bicubic — screen text is
-    ///      ~96 DPI; Tesseract's training assumes ~300 DPI.
-    ///   2. Convert to grayscale, build histogram, detect dark theme (avg brightness
-    ///      &lt; 128). Invert if dark — Tesseract expects dark text on light background.
-    ///   3. Otsu binarization — push pixels to pure black/white so anti-aliasing and
-    ///      syntax-highlight color shifts don't fool the recognizer.
-    ///   4. Hand to a cached TesseractEngine running LstmOnly + PSM SingleBlock with
-    ///      preserve_interword_spaces=1 (keeps code indentation) and user_defined_dpi=300.
+    ///   1. Upscale screen text (~96 DPI) toward Tesseract's preferred ~300 DPI, but by an
+    ///      INTEGER factor capped at 6× so tiny grabs don't get blown up into a mushy blur.
+    ///   2. Convert to grayscale, detect a dark theme (mean brightness &lt; 128) and invert
+    ///      if needed — Tesseract expects dark text on a light background.
+    ///   3. Keep the image as high-resolution GRAYSCALE (no hard Otsu threshold). Tesseract's
+    ///      own adaptive binarizer keeps thin strokes on small/anti-aliased text that a global
+    ///      threshold tends to erase (e.g. the stem of a capital "T").
+    ///   4. Surround the image with a white "quiet zone" margin — Tesseract is markedly more
+    ///      accurate when text isn't flush against the image edge.
+    ///   5. Recognize with LstmOnly + an auto-selected page-segmentation mode (single line vs
+    ///      block, from the region's aspect ratio) and preserve_interword_spaces=1.
     ///
     /// Engine instances aren't thread-safe, so a single lock serializes recognition.
     /// </summary>
     public static class OcrService
     {
+        // Target resolution for the longest side after upscaling, and a hard cap on how many
+        // times we'll enlarge a small grab (beyond this, bicubic upscaling just adds blur).
         private const int UpscaleTargetMinDim = 2400;
+        private const int MaxUpscaleFactor = 6;
 
         private static readonly object _lock = new object();
         private static TesseractEngine _engine;
@@ -42,6 +48,9 @@ namespace TextLift.Core
 
             if (!TessdataManager.IsInstalled(langCode))
                 return Task.FromResult(string.Empty);
+
+            // Pick the segmentation mode from the ORIGINAL region shape before we pad/scale it.
+            var psm = ChoosePsm(bitmap.Width, bitmap.Height);
 
             // Bitmap isn't thread-safe — run the preprocessing pipeline on the calling
             // thread and pass the encoded PNG bytes to the threadpool.
@@ -59,12 +68,23 @@ namespace TextLift.Core
                 {
                     var engine = GetEngine(langCode);
                     using (var pix = Pix.LoadFromMemory(pngBytes))
-                    using (var page = engine.Process(pix, PageSegMode.SingleBlock))
+                    using (var page = engine.Process(pix, psm))
                     {
                         return page.GetText() ?? string.Empty;
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// A very wide, short region is almost certainly a single line of text; treat it as
+        /// such (PSM 7) so Tesseract doesn't hunt for a multi-line layout that isn't there.
+        /// Everything else is handled as a uniform block (PSM 6).
+        /// </summary>
+        private static PageSegMode ChoosePsm(int srcW, int srcH)
+        {
+            if (srcW <= 0 || srcH <= 0) return PageSegMode.SingleBlock;
+            return (double)srcW / srcH >= 8.0 ? PageSegMode.SingleLine : PageSegMode.SingleBlock;
         }
 
         private static TesseractEngine GetEngine(string lang)
@@ -99,8 +119,9 @@ namespace TextLift.Core
         {
             using (var argb = ToArgb(source))
             using (var scaled = MaybeUpscale(argb))
+            using (var gray = GrayscaleAutoInvert(scaled))
             {
-                return GrayscaleAutoInvertBinarize(scaled);
+                return AddQuietZone(gray);
             }
         }
 
@@ -113,6 +134,12 @@ namespace TextLift.Core
             return argb;
         }
 
+        /// <summary>
+        /// Enlarge small grabs by a whole-number factor (2×–6×) toward the target resolution.
+        /// Integer scaling with high-quality bicubic keeps glyph edges crisp; an arbitrary
+        /// fractional blow-up of a tiny region (e.g. 20×) just produces a soft, smeared image.
+        /// Images already at/above the target are left at native size, tagged 300 DPI.
+        /// </summary>
         private static Bitmap MaybeUpscale(Bitmap src)
         {
             var maxDim = Math.Max(src.Width, src.Height);
@@ -124,9 +151,11 @@ namespace TextLift.Core
                 return copy;
             }
 
-            var scale = (double)UpscaleTargetMinDim / maxDim;
-            var newW = Math.Max(1, (int)Math.Round(src.Width * scale));
-            var newH = Math.Max(1, (int)Math.Round(src.Height * scale));
+            var factor = (int)Math.Ceiling((double)UpscaleTargetMinDim / maxDim);
+            factor = Math.Max(2, Math.Min(MaxUpscaleFactor, factor));
+
+            var newW = src.Width * factor;
+            var newH = src.Height * factor;
 
             var resized = new Bitmap(newW, newH, GdiPixelFormat.Format32bppArgb);
             resized.SetResolution(300f, 300f);
@@ -142,11 +171,11 @@ namespace TextLift.Core
         }
 
         /// <summary>
-        /// One-pass grayscale + histogram, dark-theme detection by mean brightness,
-        /// invert if dark, then Otsu's method to pick a binarization threshold.
-        /// Returns a 24bpp B/W bitmap at 300 DPI.
+        /// One-pass grayscale + mean-brightness dark-theme detection; invert if the source is
+        /// light-on-dark. Returns a 24bpp grayscale bitmap at 300 DPI — deliberately NOT
+        /// binarized, so Tesseract's adaptive thresholder can keep faint/thin strokes.
         /// </summary>
-        private static Bitmap GrayscaleAutoInvertBinarize(Bitmap src)
+        private static Bitmap GrayscaleAutoInvert(Bitmap src)
         {
             int w = src.Width, h = src.Height;
             var rect = new Rectangle(0, 0, w, h);
@@ -159,7 +188,6 @@ namespace TextLift.Core
             src.UnlockBits(srcData);
 
             var gray = new byte[w * h];
-            var hist = new int[256];
             long sum = 0;
             for (int y = 0; y < h; y++)
             {
@@ -174,7 +202,6 @@ namespace TextLift.Core
                     // ITU-R BT.601 luma
                     int lum = (r * 299 + g * 587 + b * 114) / 1000;
                     gray[grayRow + x] = (byte)lum;
-                    hist[lum]++;
                     sum += lum;
                 }
             }
@@ -182,33 +209,9 @@ namespace TextLift.Core
             int total = w * h;
             bool isDark = (sum / total) < 128;
             if (isDark)
-            {
                 for (int i = 0; i < gray.Length; i++) gray[i] = (byte)(255 - gray[i]);
-                Array.Clear(hist, 0, hist.Length);
-                for (int i = 0; i < gray.Length; i++) hist[gray[i]]++;
-            }
 
-            // Otsu's method — pick threshold maximizing between-class variance.
-            long sumAll = 0;
-            for (int i = 0; i < 256; i++) sumAll += (long)i * hist[i];
-            long sumB = 0;
-            int wB = 0;
-            double maxVar = -1;
-            int threshold = 128;
-            for (int t = 0; t < 256; t++)
-            {
-                wB += hist[t];
-                if (wB == 0) continue;
-                int wF = total - wB;
-                if (wF == 0) break;
-                sumB += (long)t * hist[t];
-                double mB = (double)sumB / wB;
-                double mF = (double)(sumAll - sumB) / wF;
-                double between = (double)wB * wF * (mB - mF) * (mB - mF);
-                if (between > maxVar) { maxVar = between; threshold = t; }
-            }
-
-            // Produce 24bpp B/W output. 24bpp is well-supported by Leptonica/Tesseract.
+            // Emit 24bpp gray (R=G=B). 24bpp is well-supported by Leptonica/Tesseract.
             var output = new Bitmap(w, h, GdiPixelFormat.Format24bppRgb);
             var outData = output.LockBits(rect, ImageLockMode.WriteOnly, GdiPixelFormat.Format24bppRgb);
             int outStride = outData.Stride;
@@ -219,7 +222,7 @@ namespace TextLift.Core
                 int grayRow = y * w;
                 for (int x = 0; x < w; x++)
                 {
-                    byte v = gray[grayRow + x] > threshold ? (byte)255 : (byte)0;
+                    byte v = gray[grayRow + x];
                     int i = rowStart + x * 3;
                     outBuf[i] = v; outBuf[i + 1] = v; outBuf[i + 2] = v;
                 }
@@ -228,6 +231,27 @@ namespace TextLift.Core
             output.UnlockBits(outData);
             output.SetResolution(300f, 300f);
             return output;
+        }
+
+        /// <summary>
+        /// Paste the image onto a larger white canvas so there's a blank margin (quiet zone)
+        /// on every side. The grayscale step already guarantees dark-on-light, so white is the
+        /// correct background. Margin scales with image size, clamped to 16–60 px.
+        /// </summary>
+        private static Bitmap AddQuietZone(Bitmap src)
+        {
+            int maxDim = Math.Max(src.Width, src.Height);
+            int margin = Math.Min(60, Math.Max(16, (int)Math.Round(maxDim * 0.04)));
+
+            var padded = new Bitmap(src.Width + margin * 2, src.Height + margin * 2, GdiPixelFormat.Format24bppRgb);
+            padded.SetResolution(300f, 300f);
+            using (var g = Graphics.FromImage(padded))
+            {
+                g.Clear(System.Drawing.Color.White);
+                // Unscaled keeps the prepared pixels 1:1 (no extra resampling).
+                g.DrawImageUnscaled(src, margin, margin);
+            }
+            return padded;
         }
     }
 }

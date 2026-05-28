@@ -1,6 +1,9 @@
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using Microsoft.Win32;
 using TextLift.Core;
 
@@ -54,8 +57,11 @@ namespace TextLift.Windows
         {
             var text = Editor.Text ?? "";
             var lines = string.IsNullOrEmpty(text) ? 0 : text.Split('\n').Length;
-            CountText.Text = $"{text.Length} chars · {lines} lines";
+            var words = TextProcessing.WordCount(text);
+            CountText.Text = $"{text.Length} chars · {words} words · {lines} lines";
         }
+
+        // ---------- Core actions ----------
 
         private void CopyButton_Click(object sender, RoutedEventArgs e)
         {
@@ -64,10 +70,7 @@ namespace TextLift.Windows
                 SetStatus("Nothing to copy");
                 return;
             }
-            if (ClipboardService.SetText(Editor.Text))
-                SetStatus("Copied to clipboard");
-            else
-                SetStatus("Copy failed");
+            SetStatus(ClipboardService.SetText(Editor.Text) ? "Copied to clipboard" : "Copy failed");
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -86,6 +89,7 @@ namespace TextLift.Windows
                 }
                 catch (Exception ex)
                 {
+                    Logger.Error("Save failed", ex);
                     SetStatus("Save failed: " + ex.Message);
                 }
             }
@@ -115,6 +119,128 @@ namespace TextLift.Windows
             Editor.TextWrapping = WrapCheck.IsChecked == true
                 ? TextWrapping.Wrap
                 : TextWrapping.NoWrap;
+        }
+
+        // ---------- Post-processing (Ctrl+Z reverts each transform) ----------
+
+        private void JoinLinesButton_Click(object sender, RoutedEventArgs e)
+            => ApplyTransform(TextProcessing.JoinWrappedLines, "Joined wrapped lines");
+
+        private void TrimButton_Click(object sender, RoutedEventArgs e)
+            => ApplyTransform(t => TextProcessing.CollapseSpaces(TextProcessing.TrimLines(t)), "Trimmed whitespace");
+
+        private void RemoveBlankButton_Click(object sender, RoutedEventArgs e)
+            => ApplyTransform(TextProcessing.RemoveBlankLines, "Removed blank lines");
+
+        private void ApplyTransform(Func<string, string> transform, string status)
+        {
+            if (string.IsNullOrEmpty(Editor.Text)) { SetStatus("Nothing to process"); return; }
+            // SelectAll + SelectedText assignment keeps the TextBox undo stack intact so Ctrl+Z works.
+            Editor.SelectAll();
+            Editor.SelectedText = transform(Editor.Text);
+            Editor.SelectionLength = 0;
+            Editor.CaretIndex = 0;
+            SetStatus(status);
+        }
+
+        // ---------- Translate ----------
+
+        private void TranslateButton_Click(object sender, RoutedEventArgs e)
+        {
+            var text = Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
+            if (string.IsNullOrWhiteSpace(text)) { SetStatus("Nothing to translate"); return; }
+
+            // Google Translate caps the query in the URL; keep it well under the limit.
+            const int max = 4000;
+            if (text.Length > max) text = text.Substring(0, max);
+
+            var target = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            if (string.IsNullOrWhiteSpace(target)) target = "en";
+
+            var url = "https://translate.google.com/?sl=auto&tl=" + target +
+                      "&op=translate&text=" + Uri.EscapeDataString(text);
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                SetStatus("Opened Google Translate");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to open translate URL", ex);
+                SetStatus("Couldn't open browser: " + ex.Message);
+            }
+        }
+
+        // ---------- Find ----------
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                OpenFindBar();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && FindBar.Visibility == Visibility.Visible)
+            {
+                CloseFindBar();
+                e.Handled = true;
+            }
+        }
+
+        private void FindButton_Click(object sender, RoutedEventArgs e) => OpenFindBar();
+        private void FindClose_Click(object sender, RoutedEventArgs e) => CloseFindBar();
+
+        private void OpenFindBar()
+        {
+            FindBar.Visibility = Visibility.Visible;
+            if (Editor.SelectionLength > 0) FindText.Text = Editor.SelectedText;
+            FindText.Focus();
+            FindText.SelectAll();
+        }
+
+        private void CloseFindBar()
+        {
+            FindBar.Visibility = Visibility.Collapsed;
+            FindStatus.Text = "";
+            Editor.Focus();
+        }
+
+        private void FindText_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) { FindNextFrom(Editor.SelectionStart + Editor.SelectionLength); e.Handled = true; }
+        }
+
+        private void FindText_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            // Live search from the top as the user types.
+            FindNextFrom(0);
+        }
+
+        private void FindNext_Click(object sender, RoutedEventArgs e)
+            => FindNextFrom(Editor.SelectionStart + Editor.SelectionLength);
+
+        private void FindNextFrom(int startIndex)
+        {
+            var needle = FindText.Text ?? "";
+            if (needle.Length == 0) { FindStatus.Text = ""; return; }
+
+            var hay = Editor.Text ?? "";
+            if (startIndex < 0 || startIndex > hay.Length) startIndex = 0;
+
+            var idx = hay.IndexOf(needle, startIndex, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0 && startIndex > 0) // wrap around
+                idx = hay.IndexOf(needle, 0, StringComparison.OrdinalIgnoreCase);
+
+            if (idx < 0)
+            {
+                FindStatus.Text = "No matches";
+                return;
+            }
+
+            Editor.Select(idx, needle.Length);
+            // Scroll the match into view without stealing focus from the find box.
+            Editor.ScrollToLine(Editor.GetLineIndexFromCharacterIndex(idx));
+            FindStatus.Text = "Match";
         }
 
         private void SetStatus(string text) => StatusText.Text = text;

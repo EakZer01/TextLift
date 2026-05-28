@@ -102,10 +102,11 @@ TextLift/
 ```
 
 The OCR preprocessing pipeline (significantly improves accuracy on screen text):
-1. Upscale to ≥ 2400 px on the longest side with bicubic
+1. Integer upscale (2×–6×) toward ~2400 px on the longest side with bicubic — capped so tiny grabs don't blur
 2. Grayscale + dark-theme detection (mean brightness < 128) → invert if dark
-3. Otsu binarization
-4. Tesseract LSTM-only, PSM SingleBlock, `preserve_interword_spaces=1`
+3. Keep high-resolution grayscale (no hard threshold) so Tesseract's adaptive binarizer preserves thin strokes
+4. Add a white quiet-zone margin around the image
+5. Tesseract LSTM-only, auto page-segmentation (single line vs block), `preserve_interword_spaces=1`
 
 ## Languages supported
 

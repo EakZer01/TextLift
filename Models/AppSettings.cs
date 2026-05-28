@@ -10,5 +10,11 @@ namespace TextLift.Models
         public bool ShowToast { get; set; } = true;
         public bool RunInTray { get; set; } = true;
         public bool ShowResultWindow { get; set; } = true;
+
+        // Play a short system sound when a grab succeeds.
+        public bool PlaySound { get; set; } = true;
+
+        // UI theme: "System" (follow Windows), "Light", or "Dark".
+        public string Theme { get; set; } = "System";
     }
 }
